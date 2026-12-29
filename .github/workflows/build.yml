@@ -15,11 +15,11 @@ jobs:
         run: |
           flutter create --org com.aong9 --project-name karaoke_app --platforms=android .
           sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
+          flutter pub add file_picker just_audio
       - name: Set app icon
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           IMG=$(ls inbound*.jpg inbound*.jpeg inbound*.png 2>/dev/null | head -n 1)
-          echo "Icon file: $IMG"
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for pair in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $pair
@@ -30,7 +30,10 @@ jobs:
         run: |
           cat > lib/main.dart <<'DART'
           import 'dart:async';
+          import 'dart:math';
           import 'package:flutter/material.dart';
+          import 'package:file_picker/file_picker.dart';
+          import 'package:just_audio/just_audio.dart';
           void main() => runApp(const KaraokeApp());
           class KaraokeApp extends StatelessWidget {
             const KaraokeApp({super.key});
@@ -47,29 +50,44 @@ jobs:
             State<HomePage> createState() => _HomePageState();
           }
           class _HomePageState extends State<HomePage> {
+            final player = AudioPlayer();
             bool playing = false;
             int word = 0;
+            String songName = 'ยังไม่ได้เลือกเพลง';
             double keyShift = 0, tempo = 100, music = 80, mic = 80, echo = 40;
             Timer? timer;
             final words = ['ยินดีต้อนรับ','สู่','9aongKaraoke','เลือกเพลง','แล้ว','ร้อง','กันเลย'];
-            void toggle() {
-              setState(() => playing = !playing);
-              timer?.cancel();
-              if (playing) {
-                timer = Timer.periodic(const Duration(milliseconds: 700), (_) {
-                  setState(() => word = (word + 1) % words.length);
-                });
+            Future<void> pickSong() async {
+              final result = await FilePicker.platform.pickFiles(type: FileType.audio);
+              if (result != null && result.files.single.path != null) {
+                setState(() => songName = result.files.single.name);
+                await player.setFilePath(result.files.single.path!);
+                await player.setVolume(music / 100);
+                await player.play();
+                setState(() => playing = true);
+                startWords();
               }
+            }
+            void startWords() {
+              timer?.cancel();
+              timer = Timer.periodic(const Duration(milliseconds: 700), (_) {
+                if (playing) setState(() => word = (word + 1) % words.length);
+              });
+            }
+            Future<void> toggle() async {
+              if (playing) { await player.pause(); } else { await player.play(); }
+              setState(() => playing = !playing);
+              startWords();
             }
             Widget slider(String label, double value, double min, double max, ValueChanged<double> f) => Row(children: [
               SizedBox(width: 90, child: Text(label)),
-              Expanded(child: Slider(value: value, min: min, max: max, divisions: (max-min).round(), label: value.round().toString(), onChanged: (v) => setState(() => f(v)))),
+              Expanded(child: Slider(value: value, min: min, max: max, divisions: (max-min).round(), label: value.round().toString(), onChanged: (v) { setState(() => f(v)); })),
               SizedBox(width: 40, child: Text(value.round().toString())),
             ]);
             @override
             Widget build(BuildContext context) => Scaffold(
               backgroundColor: const Color(0xFF12001F),
-              appBar: AppBar(title: const Text('9aongKaraoke V.1.1'), backgroundColor: Colors.deepPurple),
+              appBar: AppBar(title: const Text('9aongKaraoke V.1.2'), backgroundColor: Colors.deepPurple),
               body: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(children: [
@@ -81,30 +99,34 @@ jobs:
                     ),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.all(16),
-                    child: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                      for (int i = 0; i < words.length; i++)
-                        Text(words[i], style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold,
-                          color: i <= word && playing ? Colors.yellow : Colors.white)),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                        for (int i = 0; i < words.length; i++)
+                          Text(words[i], style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold,
+                            color: i <= word && playing ? Colors.yellow : Colors.white)),
+                      ]),
+                      const SizedBox(height: 12),
+                      Text(songName, style: const TextStyle(fontSize: 16, color: Colors.white70), textAlign: TextAlign.center),
                     ]),
                   ),
                   const SizedBox(height: 16),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    IconButton(iconSize: 40, onPressed: () {}, icon: const Icon(Icons.skip_previous)),
+                    IconButton(iconSize: 40, onPressed: () => player.seek(Duration.zero), icon: const Icon(Icons.skip_previous)),
                     FilledButton.icon(onPressed: toggle,
                       icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                       label: Text(playing ? 'หยุดชั่วคราว' : 'เล่นเพลง')),
                     IconButton(iconSize: 40, onPressed: () {}, icon: const Icon(Icons.skip_next)),
                   ]),
                   const SizedBox(height: 8),
-                  slider('คีย์เพลง', keyShift, -6, 6, (v) => keyShift = v),
-                  slider('จังหวะ %', tempo, 50, 150, (v) => tempo = v),
-                  slider('เสียงเพลง', music, 0, 100, (v) => music = v),
+                  slider('คีย์เพลง', keyShift, -6, 6, (v) { keyShift = v; player.setPitch(pow(2, v / 12).toDouble()); }),
+                  slider('จังหวะ %', tempo, 50, 150, (v) { tempo = v; player.setSpeed(v / 100); }),
+                  slider('เสียงเพลง', music, 0, 100, (v) { music = v; player.setVolume(v / 100); }),
                   slider('เสียงไมค์', mic, 0, 100, (v) => mic = v),
                   slider('เอคโค่', echo, 0, 100, (v) => echo = v),
                   const Spacer(),
                   Wrap(spacing: 8, children: [
-                    FilledButton.tonal(onPressed: () {}, child: const Text('เลือกเพลง EMK/NCN')),
-                    FilledButton.tonal(onPressed: () {}, child: const Text('MP3 / วิดีโอ')),
+                    FilledButton.tonal(onPressed: pickSong, child: const Text('เลือกเพลง MP3')),
+                    FilledButton.tonal(onPressed: () {}, child: const Text('EMK / NCN')),
                     FilledButton.tonal(onPressed: () {}, child: const Text('ปลดล็อก 99 บาท')),
                   ]),
                 ]),
