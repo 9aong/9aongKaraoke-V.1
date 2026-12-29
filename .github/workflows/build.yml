@@ -15,7 +15,7 @@ jobs:
         run: |
           flutter create --org com.aong9 --project-name karaoke_app --platforms=android .
           sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
-          flutter pub add file_picker just_audio
+          flutter pub add file_picker audioplayers video_player
       - name: Set app icon
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
@@ -30,10 +30,14 @@ jobs:
         run: |
           cat > lib/main.dart <<'DART'
           import 'dart:async';
+          import 'dart:convert';
+          import 'dart:io';
           import 'dart:math';
+          import 'dart:typed_data';
           import 'package:flutter/material.dart';
           import 'package:file_picker/file_picker.dart';
-          import 'package:just_audio/just_audio.dart';
+          import 'package:audioplayers/audioplayers.dart';
+          import 'package:video_player/video_player.dart';
           void main() => runApp(const KaraokeApp());
           class KaraokeApp extends StatelessWidget {
             const KaraokeApp({super.key});
@@ -44,6 +48,47 @@ jobs:
               home: const HomePage(),
             );
           }
+          class MixerPage extends StatefulWidget {
+            const MixerPage({super.key});
+            @override
+            State<MixerPage> createState() => _MixerPageState();
+          }
+          class _MixerPageState extends State<MixerPage> {
+            final volumes = List<double>.filled(128, 80);
+            final mutes = List<bool>.filled(128, false);
+            final pans = List<double>.filled(128, 0);
+            @override
+            Widget build(BuildContext context) => Scaffold(
+              backgroundColor: const Color(0xFF12001F),
+              appBar: AppBar(title: const Text('มิกเซอร์ดิจิตอล 128 แทร็ค'), backgroundColor: Colors.deepPurple),
+              body: ListView.builder(
+                itemCount: 128,
+                itemBuilder: (context, i) => Card(
+                  color: const Color(0xFF24103A),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Text('แทร็ค ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        const Spacer(),
+                        Text(mutes[i] ? 'ปิดเสียง' : 'ระดับ ${volumes[i].round()}'),
+                        Switch(value: !mutes[i], onChanged: (v) => setState(() => mutes[i] = !v)),
+                      ]),
+                      Row(children: [
+                        const Text('เสียง'),
+                        Expanded(child: Slider(value: volumes[i], min: 0, max: 100, onChanged: (v) => setState(() => volumes[i] = v))),
+                      ]),
+                      Row(children: [
+                        const Text('ซ้าย-ขวา'),
+                        Expanded(child: Slider(value: pans[i], min: -50, max: 50, onChanged: (v) => setState(() => pans[i] = v))),
+                        Text(pans[i].round().toString()),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ),
+            );
+          }
           class HomePage extends StatefulWidget {
             const HomePage({super.key});
             @override
@@ -51,44 +96,195 @@ jobs:
           }
           class _HomePageState extends State<HomePage> {
             final player = AudioPlayer();
-            bool playing = false;
-            int word = 0;
+            VideoPlayerController? video;
+            bool playing = false, hasSong = false, vocalCut = true, isVideo = false;
             String songName = 'ยังไม่ได้เลือกเพลง';
+            String currentPath = '';
+            String plainLyrics = '';
+            String lyricStatus = '';
+            List<MapEntry<int, String>> synced = [];
+            Duration position = Duration.zero, duration = Duration.zero;
             double keyShift = 0, tempo = 100, music = 80, mic = 80, echo = 40;
-            Timer? timer;
-            final words = ['ยินดีต้อนรับ','สู่','9aongKaraoke','เลือกเพลง','แล้ว','ร้อง','กันเลย'];
+            @override
+            void initState() {
+              super.initState();
+              player.onPositionChanged.listen((p) { if (mounted && !isVideo) setState(() => position = p); });
+              player.onDurationChanged.listen((d) { if (mounted && !isVideo) setState(() => duration = d); });
+              player.onPlayerComplete.listen((_) { if (mounted) setState(() { playing = false; position = Duration.zero; }); });
+            }
+            String fmt(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+            String decodeText(List<int> b, int enc) {
+              try {
+                String s;
+                if (enc == 3) {
+                  s = utf8.decode(b, allowMalformed: true);
+                } else if (enc == 0) {
+                  final units = <int>[];
+                  for (final c in b) {
+                    units.add(c >= 0xA1 && c <= 0xFB ? 0x0E01 + (c - 0xA1) : c);
+                  }
+                  s = String.fromCharCodes(units);
+                } else {
+                  bool le = enc == 1; int start = 0;
+                  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) { le = true; start = 2; }
+                  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) { le = false; start = 2; }
+                  final units = <int>[];
+                  for (int i = start; i + 1 < b.length; i += 2) {
+                    units.add(le ? b[i] | (b[i + 1] << 8) : (b[i] << 8) | b[i + 1]);
+                  }
+                  s = String.fromCharCodes(units);
+                }
+                return s.replaceAll('\u0000', '').trim();
+              } catch (_) { return ''; }
+            }
+            int skipDescriptor(Uint8List d, int pos, int enc) {
+              if (enc == 1 || enc == 2) {
+                while (pos + 1 < d.length && !(d[pos] == 0 && d[pos + 1] == 0)) pos += 2;
+                return pos + 2;
+              }
+              while (pos < d.length && d[pos] != 0) pos++;
+              return pos + 1;
+            }
+            void parseFrame(String id, Uint8List data) {
+              if (data.isEmpty || data[0] > 3) return;
+              final enc = data[0];
+              if ((id == 'USLT' || id == 'ULT' || id == 'COMM') && plainLyrics.isEmpty) {
+                final start = skipDescriptor(data, 4, enc);
+                if (start < data.length) {
+                  final t = decodeText(data.sublist(start), enc);
+                  if (t.length > 20) plainLyrics = t;
+                }
+              }
+              if ((id == 'SYLT' || id == 'SLT') && synced.isEmpty && data.length > 6) {
+                int pos = skipDescriptor(data, 6, enc);
+                final found = <MapEntry<int, String>>[];
+                while (pos < data.length) {
+                  final textStart = pos;
+                  pos = skipDescriptor(data, pos, enc);
+                  if (pos + 4 > data.length) break;
+                  final end = pos - ((enc == 1 || enc == 2) ? 2 : 1);
+                  final text = end > textStart ? decodeText(data.sublist(textStart, end), enc) : '';
+                  final time = (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
+                  pos += 4;
+                  if (text.isNotEmpty) found.add(MapEntry(time, text));
+                }
+                if (found.isNotEmpty) synced = found;
+              }
+            }
+            Future<void> readLyrics(String path) async {
+              plainLyrics = ''; synced = []; lyricStatus = 'กำลังค้นเนื้อร้อง...';
+              try {
+                final bytes = await File(path).readAsBytes();
+                for (final marker in ['SYLT', 'USLT', 'COMM']) {
+                  final m = marker.codeUnits;
+                  for (int i = 0; i + 10 < bytes.length; i++) {
+                    if (bytes[i] == m[0] && bytes[i + 1] == m[1] && bytes[i + 2] == m[2] && bytes[i + 3] == m[3]) {
+                      int size = (bytes[i + 4] << 24) | (bytes[i + 5] << 16) | (bytes[i + 6] << 8) | bytes[i + 7];
+                      if (size <= 0 || size > 500000 || i + 10 + size > bytes.length) {
+                        size = (bytes[i + 4] << 21) | (bytes[i + 5] << 14) | (bytes[i + 6] << 7) | bytes[i + 7];
+                      }
+                      if (size > 0 && size <= 500000 && i + 10 + size <= bytes.length) {
+                        parseFrame(marker, Uint8List.fromList(bytes.sublist(i + 10, i + 10 + size)));
+                        if (synced.isNotEmpty || plainLyrics.isNotEmpty) break;
+                      }
+                    }
+                  }
+                  if (synced.isNotEmpty || plainLyrics.isNotEmpty) break;
+                }
+              } catch (_) {}
+              lyricStatus = synced.isNotEmpty
+                  ? 'พบเนื้อร้องวิ่งตามเพลง ${synced.length} บรรทัด'
+                  : plainLyrics.isNotEmpty ? 'พบเนื้อร้องในไฟล์เพลง' : 'ยังไม่พบเนื้อร้องในไฟล์นี้';
+            }
+            String get lyricNow {
+              if (synced.isNotEmpty) {
+                String cur = '', next = '';
+                for (int i = 0; i < synced.length; i++) {
+                  if (synced[i].key <= position.inMilliseconds) {
+                    cur = synced[i].value;
+                    next = i + 1 < synced.length ? synced[i + 1].value : '';
+                  }
+                }
+                if (cur.isEmpty) return synced.first.value;
+                return next.isEmpty ? cur : '$cur\n$next';
+              }
+              if (plainLyrics.isNotEmpty) return plainLyrics;
+              return 'ยินดีต้อนรับ สู่ 9aongKaraoke\nเลือกเพลง แล้วร้องกันเลย';
+            }
+            Future<void> applySettings() async {
+              if (isVideo) {
+                await video?.setVolume(music / 100);
+                await video?.setPlaybackSpeed(tempo / 100);
+              } else {
+                await player.setVolume(music / 100);
+                await player.setBalance(vocalCut ? -1 : 0);
+                await player.setPlaybackRate(tempo / 100 * pow(2, keyShift / 12).toDouble());
+              }
+            }
             Future<void> pickSong() async {
               final result = await FilePicker.pickFiles(type: FileType.audio);
               if (result.isNotEmpty && result.first.path != null) {
-                setState(() => songName = result.first.name);
-                await player.setFilePath(result.first.path!);
-                await player.setVolume(music / 100);
-                await player.play();
+                final path = result.first.path!;
+                await video?.pause();
+                await readLyrics(path);
+                setState(() { songName = result.first.name; currentPath = path; hasSong = true; isVideo = false; position = Duration.zero; });
+                await player.play(DeviceFileSource(path));
+                await applySettings();
                 setState(() => playing = true);
-                startWords();
               }
             }
-            void startWords() {
-              timer?.cancel();
-              timer = Timer.periodic(const Duration(milliseconds: 700), (_) {
-                if (playing) setState(() => word = (word + 1) % words.length);
-              });
+            Future<void> pickVideo() async {
+              final result = await FilePicker.pickFiles(
+                type: FileType.custom,
+                allowedExtensions: ['mp4', 'avi', 'mpg', 'mpeg', 'dat', 'mkv', 'mov'],
+              );
+              if (result.isNotEmpty && result.first.path != null) {
+                final path = result.first.path!;
+                await player.stop();
+                await video?.dispose();
+                video = VideoPlayerController.file(File(path));
+                try {
+                  await video!.initialize();
+                  video!.addListener(() {
+                    if (mounted && isVideo) {
+                      setState(() { position = video!.value.position; duration = video!.value.duration; });
+                    }
+                  });
+                  setState(() { songName = result.first.name; currentPath = path; hasSong = true; isVideo = true; lyricStatus = 'โหมดวิดีโอคาราโอเกะ'; position = Duration.zero; duration = video!.value.duration; });
+                  await video!.play();
+                  await applySettings();
+                  setState(() => playing = true);
+                } catch (_) {
+                  setState(() { songName = result.first.name; lyricStatus = 'ไฟล์วิดีโอนี้ต้องใช้เครื่องเล่นพิเศษ รุ่นต่อไปครับ'; });
+                }
+              }
             }
-            Future<void> toggle() async {
-              if (playing) { await player.pause(); } else { await player.play(); }
-              setState(() => playing = !playing);
-              startWords();
+            Future<void> pressPlay() async {
+              if (!hasSong) { await pickSong(); return; }
+              if (isVideo) { await video?.play(); }
+              else if (position == Duration.zero && !playing) { await player.play(DeviceFileSource(currentPath)); await applySettings(); }
+              else { await player.resume(); }
+              setState(() => playing = true);
+            }
+            Future<void> pressPause() async {
+              if (isVideo) { await video?.pause(); } else { await player.pause(); }
+              setState(() => playing = false);
+            }
+            Future<void> pressStop() async {
+              if (isVideo) { await video?.pause(); await video?.seekTo(Duration.zero); }
+              else { await player.stop(); }
+              setState(() { playing = false; position = Duration.zero; });
             }
             Widget slider(String label, double value, double min, double max, ValueChanged<double> f) => Row(children: [
               SizedBox(width: 90, child: Text(label)),
-              Expanded(child: Slider(value: value, min: min, max: max, divisions: (max-min).round(), label: value.round().toString(), onChanged: (v) { setState(() => f(v)); })),
+              Expanded(child: Slider(value: value, min: min, max: max, divisions: (max - min).round(), label: value.round().toString(), onChanged: (v) { setState(() => f(v)); applySettings(); })),
               SizedBox(width: 40, child: Text(value.round().toString())),
             ]);
             @override
             Widget build(BuildContext context) => Scaffold(
               backgroundColor: const Color(0xFF12001F),
-              appBar: AppBar(title: const Text('9aongKaraoke V.1.2'), backgroundColor: Colors.deepPurple),
-              body: Padding(
+              appBar: AppBar(title: const Text('9aongKaraoke V.1.5'), backgroundColor: Colors.deepPurple),
+              body: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(children: [
                   Container(
@@ -98,35 +294,53 @@ jobs:
                       borderRadius: BorderRadius.circular(20),
                     ),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.all(16),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                        for (int i = 0; i < words.length; i++)
-                          Text(words[i], style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold,
-                            color: i <= word && playing ? Colors.yellow : Colors.white)),
-                      ]),
-                      const SizedBox(height: 12),
-                      Text(songName, style: const TextStyle(fontSize: 16, color: Colors.white70), textAlign: TextAlign.center),
-                    ]),
+                    padding: const EdgeInsets.all(8),
+                    child: isVideo && video != null && video!.value.isInitialized
+                        ? AspectRatio(aspectRatio: video!.value.aspectRatio, child: VideoPlayer(video!))
+                        : SingleChildScrollView(child: Text(lyricNow, textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.yellow))),
                   ),
-                  const SizedBox(height: 16),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    IconButton(iconSize: 40, onPressed: () => player.seek(Duration.zero), icon: const Icon(Icons.skip_previous)),
-                    FilledButton.icon(onPressed: toggle,
-                      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                      label: Text(playing ? 'หยุดชั่วคราว' : 'เล่นเพลง')),
-                    IconButton(iconSize: 40, onPressed: () {}, icon: const Icon(Icons.skip_next)),
-                  ]),
                   const SizedBox(height: 8),
-                  slider('คีย์เพลง', keyShift, -6, 6, (v) { keyShift = v; player.setPitch(pow(2, v / 12).toDouble()); }),
-                  slider('จังหวะ %', tempo, 50, 150, (v) { tempo = v; player.setSpeed(v / 100); }),
-                  slider('เสียงเพลง', music, 0, 100, (v) { music = v; player.setVolume(v / 100); }),
+                  Text(songName, style: const TextStyle(fontSize: 16, color: Colors.white70), textAlign: TextAlign.center),
+                  Text(lyricStatus, style: const TextStyle(fontSize: 13, color: Colors.amber), textAlign: TextAlign.center),
+                  Row(children: [
+                    Text(fmt(position)),
+                    Expanded(child: Slider(
+                      value: duration.inSeconds == 0 ? 0 : position.inSeconds.clamp(0, duration.inSeconds).toDouble(),
+                      max: duration.inSeconds == 0 ? 1 : duration.inSeconds.toDouble(),
+                      onChanged: (v) {
+                        final t = Duration(seconds: v.round());
+                        if (isVideo) { video?.seekTo(t); } else { player.seek(t); }
+                      },
+                    )),
+                    Text(fmt(duration)),
+                  ]),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    FilledButton.icon(onPressed: pressPlay, icon: const Icon(Icons.play_arrow), label: const Text('เล่น')),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(onPressed: pressPause, icon: const Icon(Icons.pause), label: const Text('หยุดชั่วคราว')),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(onPressed: pressStop, icon: const Icon(Icons.stop), label: const Text('หยุดเพลง')),
+                  ]),
+                  SwitchListTile(
+                    title: const Text('ตัดเสียงร้อง เหลือแต่ดนตรี'),
+                    value: vocalCut,
+                    onChanged: (v) { setState(() => vocalCut = v); applySettings(); },
+                  ),
+                  slider('คีย์เพลง', keyShift, -6, 6, (v) => keyShift = v),
+                  slider('จังหวะ %', tempo, 50, 150, (v) => tempo = v),
+                  slider('เสียงเพลง', music, 0, 100, (v) => music = v),
                   slider('เสียงไมค์', mic, 0, 100, (v) => mic = v),
                   slider('เอคโค่', echo, 0, 100, (v) => echo = v),
-                  const Spacer(),
-                  Wrap(spacing: 8, children: [
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
                     FilledButton.tonal(onPressed: pickSong, child: const Text('เลือกเพลง MP3')),
-                    FilledButton.tonal(onPressed: () {}, child: const Text('EMK / NCN')),
+                    FilledButton.tonal(onPressed: pickVideo, child: const Text('วิดีโอ MP4/AVI/MPG/DAT')),
+                    FilledButton.tonal(
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MixerPage())),
+                      child: const Text('มิกเซอร์ 128 แทร็ค'),
+                    ),
+                    FilledButton.tonal(onPressed: () {}, child: const Text('EMK / NCN / KAR / HNK')),
                     FilledButton.tonal(onPressed: () {}, child: const Text('ปลดล็อก 99 บาท')),
                   ]),
                 ]),
