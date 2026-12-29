@@ -59,9 +59,9 @@ jobs:
             final words = ['ยินดีต้อนรับ','สู่','9aongKaraoke','เลือกเพลง','แล้ว','ร้อง','กันเลย'];
             Future<void> pickSong() async {
               final result = await FilePicker.pickFiles(type: FileType.audio);
-              if (result != null && result.files.single.path != null) {
-                setState(() => songName = result.files.single.name);
-                await player.setFilePath(result.files.single.path!);
+              if (result.isNotEmpty && result.first.path != null) {
+                setState(() => songName = result.first.name);
+                await player.setFilePath(result.first.path!);
                 await player.setVolume(music / 100);
                 await player.play();
                 setState(() => playing = true);
