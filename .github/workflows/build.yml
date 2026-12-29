@@ -1,3 +1,20 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Flutter project
+        run: |
+          flutter create --org com.aong9 --project-name karaoke_app --platforms=android .
+          sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
       - name: Set app icon
         run: |
           IMG=$(ls inbound*.jpg inbound*.jpeg inbound*.png 2>/dev/null | head -n 1)
@@ -8,3 +25,96 @@
             mkdir -p android/app/src/main/res/mipmap-$1
             convert "$IMG" -resize ${2}x${2}! android/app/src/main/res/mipmap-$1/ic_launcher.png
           done
+      - name: Write karaoke screen
+        run: |
+          cat > lib/main.dart <<'DART'
+          import 'dart:async';
+          import 'package:flutter/material.dart';
+          void main() => runApp(const KaraokeApp());
+          class KaraokeApp extends StatelessWidget {
+            const KaraokeApp({super.key});
+            @override
+            Widget build(BuildContext context) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData.dark(useMaterial3: true),
+              home: const HomePage(),
+            );
+          }
+          class HomePage extends StatefulWidget {
+            const HomePage({super.key});
+            @override
+            State<HomePage> createState() => _HomePageState();
+          }
+          class _HomePageState extends State<HomePage> {
+            bool playing = false;
+            int word = 0;
+            double keyShift = 0, tempo = 100, music = 80, mic = 80, echo = 40;
+            Timer? timer;
+            final words = ['ยินดีต้อนรับ','สู่','9aongKaraoke','เลือกเพลง','แล้ว','ร้อง','กันเลย'];
+            void toggle() {
+              setState(() => playing = !playing);
+              timer?.cancel();
+              if (playing) {
+                timer = Timer.periodic(const Duration(milliseconds: 700), (_) {
+                  setState(() => word = (word + 1) % words.length);
+                });
+              }
+            }
+            Widget slider(String label, double value, double min, double max, ValueChanged<double> f) => Row(children: [
+              SizedBox(width: 90, child: Text(label)),
+              Expanded(child: Slider(value: value, min: min, max: max, divisions: (max-min).round(), label: value.round().toString(), onChanged: (v) => setState(() => f(v)))),
+              SizedBox(width: 40, child: Text(value.round().toString())),
+            ]);
+            @override
+            Widget build(BuildContext context) => Scaffold(
+              backgroundColor: const Color(0xFF12001F),
+              appBar: AppBar(title: const Text('9aongKaraoke V.1.1'), backgroundColor: Colors.deepPurple),
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(children: [
+                  Container(
+                    width: double.infinity, height: 220,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Colors.deepPurple, Colors.pink]),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.all(16),
+                    child: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                      for (int i = 0; i < words.length; i++)
+                        Text(words[i], style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold,
+                          color: i <= word && playing ? Colors.yellow : Colors.white)),
+                    ]),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    IconButton(iconSize: 40, onPressed: () {}, icon: const Icon(Icons.skip_previous)),
+                    FilledButton.icon(onPressed: toggle,
+                      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                      label: Text(playing ? 'หยุดชั่วคราว' : 'เล่นเพลง')),
+                    IconButton(iconSize: 40, onPressed: () {}, icon: const Icon(Icons.skip_next)),
+                  ]),
+                  const SizedBox(height: 8),
+                  slider('คีย์เพลง', keyShift, -6, 6, (v) => keyShift = v),
+                  slider('จังหวะ %', tempo, 50, 150, (v) => tempo = v),
+                  slider('เสียงเพลง', music, 0, 100, (v) => music = v),
+                  slider('เสียงไมค์', mic, 0, 100, (v) => mic = v),
+                  slider('เอคโค่', echo, 0, 100, (v) => echo = v),
+                  const Spacer(),
+                  Wrap(spacing: 8, children: [
+                    FilledButton.tonal(onPressed: () {}, child: const Text('เลือกเพลง EMK/NCN')),
+                    FilledButton.tonal(onPressed: () {}, child: const Text('MP3 / วิดีโอ')),
+                    FilledButton.tonal(onPressed: () {}, child: const Text('ปลดล็อก 99 บาท')),
+                  ]),
+                ]),
+              ),
+            );
+          }
+          DART
+      - name: Build APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 9aongKaraoke-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
