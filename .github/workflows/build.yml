@@ -15,7 +15,7 @@ jobs:
         run: |
           flutter create --org com.aong9 --project-name karaoke_app --platforms=android .
           sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
-          flutter pub add file_picker audioplayers video_player youtube_player_flutter
+          flutter pub add file_picker audioplayers video_player webview_flutter
       - name: Set app icon
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
@@ -38,7 +38,7 @@ jobs:
           import 'package:file_picker/file_picker.dart';
           import 'package:audioplayers/audioplayers.dart';
           import 'package:video_player/video_player.dart';
-          import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+          import 'package:webview_flutter/webview_flutter.dart';
           void main() => runApp(const KaraokeApp());
           class KaraokeApp extends StatelessWidget {
             const KaraokeApp({super.key});
@@ -96,7 +96,8 @@ jobs:
             final player = AudioPlayer();
             final youtubeLink = TextEditingController();
             VideoPlayerController? video;
-            YoutubePlayerController? yt;
+            WebViewController? ytWeb;
+            String youtubeId = '';
             bool playing = false, hasSong = false, vocalCut = true, isVideo = false, isYoutube = false;
             bool showChord = true, smoothMode = true, muteVideo = false, useSoundFont = false;
             String songName = 'ยังไม่ได้เลือกเพลง';
@@ -225,8 +226,11 @@ jobs:
                 await player.setPlaybackRate(tempo / 100 * pow(2, keyShift / 12).toDouble());
               }
             }
+            void stopYoutube() {
+              ytWeb?.loadRequest(Uri.parse('about:blank'));
+            }
             Future<void> playAudioFile(String path, String name) async {
-              await video?.pause(); yt?.pause();
+              await video?.pause(); stopYoutube();
               await readLyrics(path);
               setState(() { songName = name; currentPath = path; hasSong = true; isVideo = false; isYoutube = false; position = Duration.zero; });
               await player.play(DeviceFileSource(path));
@@ -234,7 +238,7 @@ jobs:
               setState(() => playing = true);
             }
             Future<void> pickSong({bool toQueue = false}) async {
-              final result = await FilePicker.pickFiles(type: FileType.audio, allowMultiple: toQueue);
+              final result = await FilePicker.pickFiles(type: FileType.audio);
               if (result.isEmpty) return;
               if (toQueue) {
                 setState(() {
@@ -250,7 +254,7 @@ jobs:
               final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['mp4','avi','mpg','mpeg','dat','mkv','mov']);
               if (result.isEmpty || result.first.path == null) return;
               final path = result.first.path!;
-              await player.stop(); yt?.pause();
+              await player.stop(); stopYoutube();
               await video?.dispose();
               video = VideoPlayerController.file(File(path));
               try {
@@ -267,7 +271,7 @@ jobs:
               }
             }
             Future<void> pickMidi() async {
-              final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['emk','ncn','hnk','kar','mid','midi'], allowMultiple: true);
+              final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['emk','ncn','hnk','kar','mid','midi']);
               if (result.isEmpty) return;
               setState(() {
                 for (final f in result) {
@@ -285,32 +289,44 @@ jobs:
               if (result.isNotEmpty && result.first.path != null) setState(() => backgroundPath = result.first.path!);
             }
             void playYoutube() {
-              final id = YoutubePlayer.convertUrlToId(youtubeLink.text.trim());
-              if (id == null) {
+              final link = youtubeLink.text.trim();
+              String? id;
+              final uri = Uri.tryParse(link);
+              if (uri != null) {
+                if (uri.queryParameters.containsKey('v')) id = uri.queryParameters['v'];
+                if (uri.host.contains('youtu.be') && uri.pathSegments.isNotEmpty) id = uri.pathSegments.first;
+                if (uri.pathSegments.contains('shorts') && uri.pathSegments.length > 1) id = uri.pathSegments[1];
+                if (uri.pathSegments.contains('embed') && uri.pathSegments.length > 1) id = uri.pathSegments[1];
+              }
+              if (id == null || id.isEmpty) {
                 setState(() => lyricStatus = 'ลิงก์ YouTube ไม่ถูกต้องครับ');
                 return;
               }
               player.stop(); video?.pause();
-              yt?.dispose();
-              yt = YoutubePlayerController(initialVideoId: id, flags: const YoutubePlayerFlags(autoPlay: true));
+              youtubeId = id;
+              ytWeb = WebViewController()
+                ..setJavaScriptMode(JavaScriptMode.unrestricted)
+                ..loadRequest(Uri.parse('https://www.youtube.com/embed/$youtubeId?autoplay=1&playsinline=1'));
               setState(() { isYoutube = true; isVideo = false; hasSong = true; playing = true; songName = 'YouTube'; lyricStatus = 'กำลังเล่นจาก YouTube'; });
             }
             Future<void> pressPlay() async {
               if (!hasSong) { await pickSong(); return; }
-              if (isYoutube) { yt?.play(); }
+              if (isYoutube) {
+                ytWeb?.loadRequest(Uri.parse('https://www.youtube.com/embed/$youtubeId?autoplay=1&playsinline=1'));
+              }
               else if (isVideo) { await video?.play(); }
               else if (position == Duration.zero && !playing) { await player.play(DeviceFileSource(currentPath)); await applySettings(); }
               else { await player.resume(); }
               setState(() => playing = true);
             }
             Future<void> pressPause() async {
-              if (isYoutube) { yt?.pause(); }
+              if (isYoutube) { stopYoutube(); }
               else if (isVideo) { await video?.pause(); }
               else { await player.pause(); }
               setState(() => playing = false);
             }
             Future<void> pressStop() async {
-              if (isYoutube) { yt?.pause(); yt?.seekTo(Duration.zero); }
+              if (isYoutube) { stopYoutube(); }
               else if (isVideo) { await video?.pause(); await video?.seekTo(Duration.zero); }
               else { await player.stop(); }
               setState(() { playing = false; position = Duration.zero; });
@@ -342,8 +358,8 @@ jobs:
                     ),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.all(8),
-                    child: isYoutube && yt != null
-                        ? YoutubePlayer(controller: yt!)
+                    child: isYoutube && ytWeb != null
+                        ? WebViewWidget(controller: ytWeb!)
                         : isVideo && video != null && video!.value.isInitialized
                             ? AspectRatio(aspectRatio: video!.value.aspectRatio, child: VideoPlayer(video!))
                             : SingleChildScrollView(child: Column(children: [
