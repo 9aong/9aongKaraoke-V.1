@@ -1,25 +1,10 @@
-
-name: Build Android APK
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - name: Create Flutter project
+      - name: Set app icon
         run: |
-          flutter create --org com.aong9 --project-name karaoke_app --platforms=android .
-          sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
-      - name: Build APK
-        run: flutter build apk --release
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: 9aongKaraoke-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          IMG=$(ls inbound*.jpg inbound*.jpeg inbound*.png 2>/dev/null | head -n 1)
+          echo "Icon file: $IMG"
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for pair in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $pair
+            mkdir -p android/app/src/main/res/mipmap-$1
+            convert "$IMG" -resize ${2}x${2}! android/app/src/main/res/mipmap-$1/ic_launcher.png
+          done
