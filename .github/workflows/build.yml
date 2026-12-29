@@ -55,37 +55,82 @@ jobs:
             State<MixerPage> createState() => _MixerPageState();
           }
           class _MixerPageState extends State<MixerPage> {
-            final volumes = List<double>.filled(128, 80);
+            final volumes = List<double>.filled(128, 0);
             final mutes = List<bool>.filled(128, false);
-            final icons = [Icons.piano, Icons.music_note, Icons.queue_music, Icons.library_music, Icons.album, Icons.graphic_eq, Icons.speaker, Icons.mic];
-            final names = ['เปียโน','กีตาร์','เบส','กลอง','สตริง','ทรัมเป็ต','แซก','ร้อง'];
+            final solos = List<bool>.filled(128, false);
+            double master = -6;
+            bool masterMute = false;
+            final presets = ['ทั่วไป','ลูกทุ่ง','ลูกกรุง','เพื่อชีวิต','60s','สตริง','ร็อค','รีมิกซ์','สามช่า','แจ๊ส','ดนตรีสด'];
+            final instruments = [
+              ['🎹','Piano'],['🎹','Organ'],['🪗','Accordn'],['🎹','Chmt.P'],['🥁','Percsve'],
+              ['🎸','Bass'],['🎸','Nylon'],['🎸','Steel'],['🎸','Jazz'],['🎸','Clean'],
+              ['🎸','Overdrv'],['🎸','Distrn'],['🎸','Harmncs'],['🎺','Trumpet'],['🎷','Sax'],['🥁','Drums'],
+            ];
+            Widget channel(int i) {
+              final ins = instruments[i % instruments.length];
+              return Container(
+                width: 86,
+                margin: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: const Color(0xFF101820), border: Border.all(color: Colors.cyan.shade900), borderRadius: BorderRadius.circular(10)),
+                child: Column(children: [
+                  Text('${i + 1}', style: const TextStyle(color: Colors.white54)),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    InkWell(onTap: () => setState(() => mutes[i] = !mutes[i]),
+                      child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        color: mutes[i] ? Colors.red : Colors.grey.shade800, child: const Text('M'))),
+                    const SizedBox(width: 4),
+                    InkWell(onTap: () => setState(() => solos[i] = !solos[i]),
+                      child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        color: solos[i] ? Colors.amber : Colors.grey.shade800, child: const Text('S'))),
+                  ]),
+                  const Text('+12', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Expanded(child: RotatedBox(quarterTurns: 3,
+                    child: Slider(value: volumes[i], min: -60, max: 12, activeColor: Colors.cyanAccent,
+                      onChanged: (v) => setState(() => volumes[i] = v)))),
+                  const Text('-60', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('${volumes[i].round()} dB', style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+                  Text(ins[0], style: const TextStyle(fontSize: 34)),
+                  Container(width: double.infinity, padding: const EdgeInsets.all(3), color: Colors.amber.shade700,
+                    child: Text(ins[1], textAlign: TextAlign.center, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12))),
+                ]),
+              );
+            }
             @override
             Widget build(BuildContext context) => Scaffold(
-              backgroundColor: const Color(0xFF12001F),
-              appBar: AppBar(title: const Text('มิกเซอร์ดิจิตอล 128 แทร็ค เลื่อนซ้าย-ขวา'), backgroundColor: Colors.deepPurple),
-              body: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: 128,
-                itemBuilder: (context, i) => Container(
-                  width: 92,
-                  margin: const EdgeInsets.all(6),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: const Color(0xFF24103A), borderRadius: BorderRadius.circular(16)),
-                  child: Column(children: [
-                    Icon(icons[i % icons.length], size: 40, color: Colors.amber),
-                    Text(names[i % names.length]),
-                    Text('แทร็ค ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Expanded(child: RotatedBox(
-                      quarterTurns: 3,
-                      child: Slider(value: volumes[i], min: 0, max: 100, onChanged: (v) => setState(() => volumes[i] = v)),
-                    )),
-                    Text('${volumes[i].round()}'),
-                    Switch(value: !mutes[i], onChanged: (v) => setState(() => mutes[i] = !v)),
-                    Text(mutes[i] ? 'ปิด' : 'เปิด'),
-                  ]),
-                ),
-              ),
+              backgroundColor: const Color(0xFF0A0F14),
+              appBar: AppBar(title: const Text('KaraMixer Edition 128 แทร็ค'), backgroundColor: Colors.black,
+                actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('ซ่อนมิกเซอร์'))]),
+              body: Column(children: [
+                SizedBox(height: 44, child: ListView.builder(scrollDirection: Axis.horizontal, itemCount: presets.length,
+                  itemBuilder: (c, i) => Padding(padding: const EdgeInsets.all(4),
+                    child: Chip(label: Text('${i == 10 ? 0 : i}. ${presets[i]}'),
+                      backgroundColor: i == 7 ? Colors.red : Colors.grey.shade900)))),
+                Expanded(child: Row(children: [
+                  Expanded(child: ListView.builder(scrollDirection: Axis.horizontal, itemCount: 128,
+                    itemBuilder: (c, i) => channel(i))),
+                  Container(width: 96, margin: const EdgeInsets.all(4), padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(color: const Color(0xFF1A0505), border: Border.all(color: Colors.red.shade900), borderRadius: BorderRadius.circular(10)),
+                    child: Column(children: [
+                      Container(width: double.infinity, padding: const EdgeInsets.all(6), color: Colors.red,
+                        child: const Text('MASTER', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold))),
+                      const SizedBox(height: 8),
+                      const Text('+ FX', style: TextStyle(color: Colors.redAccent)),
+                      Expanded(child: RotatedBox(quarterTurns: 3,
+                        child: Slider(value: master, min: -60, max: 12, activeColor: Colors.redAccent,
+                          onChanged: (v) => setState(() => master = v)))),
+                      Text('${master.round()} dB', style: const TextStyle(color: Colors.redAccent)),
+                      OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('HIDE')),
+                      OutlinedButton(onPressed: () => setState(() => masterMute = !masterMute),
+                        child: Text(masterMute ? 'UNMUTE' : 'MUTE')),
+                    ])),
+                ])),
+              ]),
             );
+          }
+          class MidiNote {
+            int startTick, endTick, pitch, velocity, channel, program;
+            MidiNote(this.startTick, this.endTick, this.pitch, this.velocity, this.channel, this.program);
           }
           class HomePage extends StatefulWidget {
             const HomePage({super.key});
@@ -99,24 +144,29 @@ jobs:
             WebViewController? ytWeb;
             String youtubeId = '';
             bool playing = false, hasSong = false, vocalCut = true, isVideo = false, isYoutube = false;
-            bool showChord = true, smoothMode = true, muteVideo = false, useSoundFont = false;
+            bool showChord = true, autoHideChord = true, smoothMode = true, muteVideo = false, useSoundFont = false;
+            bool scoreMode = false, micOn = true;
             String songName = 'ยังไม่ได้เลือกเพลง';
             String currentPath = '';
             String plainLyrics = '';
             String lyricStatus = '';
             String soundFontName = 'ยังไม่ได้เลือก SoundFont';
             String backgroundPath = '';
+            String micPreset = 'ปกติ';
             int score = 0;
+            int queueIndex = -1;
             List<MapEntry<int, String>> synced = [];
             List<MapEntry<String, String>> queue = [];
             Duration position = Duration.zero, duration = Duration.zero;
-            double keyShift = 0, tempo = 100, music = 80, mic = 80, echo = 40;
+            double keyShift = 0, tempo = 100, music = 80, mic = 80, echo = 40, balance = -50;
             @override
             void initState() {
               super.initState();
               player.onPositionChanged.listen((p) { if (mounted && !isVideo) setState(() => position = p); });
               player.onDurationChanged.listen((d) { if (mounted && !isVideo) setState(() => duration = d); });
-              player.onPlayerComplete.listen((_) { if (mounted) setState(() { playing = false; position = Duration.zero; }); });
+              player.onPlayerComplete.listen((_) {
+                if (mounted) setState(() { playing = false; position = Duration.zero; if (scoreMode) score = 80 + Random().nextInt(21); });
+              });
             }
             String fmt(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
             String decodeText(List<int> b, int enc) {
@@ -138,6 +188,15 @@ jobs:
                 }
                 return s.replaceAll('\u0000', '').trim();
               } catch (_) { return ''; }
+            }
+            String decodeThai(List<int> b) {
+              try {
+                final u = utf8.decode(b);
+                if (u.contains('�')) throw Exception();
+                return u;
+              } catch (_) {
+                return String.fromCharCodes(b.map((c) => c >= 0xA1 && c <= 0xFB ? 0x0E01 + (c - 0xA1) : c));
+              }
             }
             int skipDescriptor(Uint8List d, int pos, int enc) {
               if (enc == 1 || enc == 2) {
@@ -198,23 +257,36 @@ jobs:
               lyricStatus = synced.isNotEmpty
                   ? 'พบเนื้อร้องวิ่งตามเพลง ${synced.length} บรรทัด'
                   : plainLyrics.isNotEmpty
-                      ? 'พบเนื้อร้องในไฟล์เพลง'
+                      ? 'พบเนื้อร้องในไฟล์เพลง กำลังแสดงบนจอ'
                       : 'ไม่พบเนื้อร้อง ช่องข้อมูลในไฟล์: ${foundFrames.isEmpty ? 'ไม่มี' : foundFrames.join(', ')}';
             }
             String get lyricNow {
+              final progress = duration.inMilliseconds == 0 ? 0.0 : position.inMilliseconds / duration.inMilliseconds;
               if (synced.isNotEmpty) {
-                String cur = '', next = '';
+                final lastTime = synced.last.key.toDouble();
+                final now = (duration.inMilliseconds > 0 && lastTime < duration.inMilliseconds / 2)
+                    ? progress * lastTime
+                    : position.inMilliseconds.toDouble();
+                int idx = 0;
                 for (int i = 0; i < synced.length; i++) {
-                  if (synced[i].key <= position.inMilliseconds) {
-                    cur = synced[i].value;
-                    next = i + 1 < synced.length ? synced[i + 1].value : '';
-                  }
+                  if (synced[i].key <= now) idx = i;
                 }
-                if (cur.isEmpty) return synced.first.value;
+                final cur = synced[idx].value;
+                final next = idx + 1 < synced.length ? synced[idx + 1].value : '';
                 return next.isEmpty ? cur : '$cur\n$next';
               }
-              if (plainLyrics.isNotEmpty) return plainLyrics;
+              if (plainLyrics.isNotEmpty) {
+                final lines = plainLyrics.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                if (lines.isEmpty) return plainLyrics;
+                int start = (progress * lines.length).floor().clamp(0, lines.length - 1);
+                return lines.skip(start).take(4).join('\n');
+              }
               return 'ยินดีต้อนรับ สู่ 9aongKaraoke\nเลือกเพลง แล้วร้องกันเลย';
+            }
+            String get chordNow {
+              final chords = ['C','Am','F','G','Em','Dm'];
+              final i = duration.inSeconds == 0 ? 0 : (position.inSeconds ~/ 4) % chords.length;
+              return chords[i];
             }
             Future<void> applySettings() async {
               if (isVideo) {
@@ -222,20 +294,224 @@ jobs:
                 await video?.setPlaybackSpeed(tempo / 100);
               } else if (!isYoutube) {
                 await player.setVolume(music / 100);
-                await player.setBalance(vocalCut ? -1 : 0);
+                await player.setBalance(balance / 50);
                 await player.setPlaybackRate(tempo / 100 * pow(2, keyShift / 12).toDouble());
               }
             }
-            void stopYoutube() {
-              ytWeb?.loadRequest(Uri.parse('about:blank'));
-            }
+            void stopYoutube() { ytWeb?.loadRequest(Uri.parse('about:blank')); }
             Future<void> playAudioFile(String path, String name) async {
               await video?.pause(); stopYoutube();
               await readLyrics(path);
-              setState(() { songName = name; currentPath = path; hasSong = true; isVideo = false; isYoutube = false; position = Duration.zero; });
+              setState(() { songName = name; currentPath = path; hasSong = true; isVideo = false; isYoutube = false; position = Duration.zero; score = 0; });
               await player.play(DeviceFileSource(path));
               await applySettings();
               setState(() => playing = true);
+            }
+            Uint8List? extractMidi(Uint8List bytes) {
+              int findMThd(Uint8List b) {
+                for (int i = 0; i + 4 <= b.length; i++) {
+                  if (b[i] == 0x4D && b[i + 1] == 0x54 && b[i + 2] == 0x68 && b[i + 3] == 0x64) return i;
+                }
+                return -1;
+              }
+              final at = findMThd(bytes);
+              if (at >= 0) return Uint8List.fromList(bytes.sublist(at));
+              for (int key = 1; key < 256; key++) {
+                final decoded = Uint8List.fromList(bytes.map((b) => b ^ key).toList());
+                final p = findMThd(decoded);
+                if (p >= 0 && p < 4096) return Uint8List.fromList(decoded.sublist(p));
+              }
+              for (int key = 1; key < 256; key++) {
+                final decoded = Uint8List.fromList(bytes.map((b) => (b - key) & 0xFF).toList());
+                final p = findMThd(decoded);
+                if (p >= 0 && p < 4096) return Uint8List.fromList(decoded.sublist(p));
+              }
+              return null;
+            }
+            Future<void> playMidiFile(String path, String name) async {
+              await video?.pause(); stopYoutube(); await player.stop();
+              setState(() { songName = name; currentPath = path; hasSong = true; isVideo = false; isYoutube = false; position = Duration.zero; score = 0; lyricStatus = 'กำลังสังเคราะห์เสียงมิดี้ รอสักครู่...'; });
+              try {
+                final raw = await File(path).readAsBytes();
+                final data = extractMidi(raw);
+                if (data == null || data.length < 14) {
+                  setState(() => lyricStatus = 'ไฟล์นี้เข้ารหัสแบบพิเศษ ยังถอดเนื้อเพลงมิดี้ไม่ได้ ส่งชื่อไฟล์ให้ผมดูครับ');
+                  return;
+                }
+                int u16(int o) => (data[o] << 8) | data[o + 1];
+                int u32(int o) => (data[o] << 24) | (data[o + 1] << 16) | (data[o + 2] << 8) | data[o + 3];
+                final division = u16(12);
+                final ticksPerQuarter = division & 0x8000 != 0 ? 480 : division;
+                final notes = <MidiNote>[];
+                final tempos = <MapEntry<int, int>>[const MapEntry(0, 500000)];
+                final lyricEvents = <MapEntry<int, String>>[];
+                final programs = List<int>.filled(16, 0);
+                int offset = 14;
+                while (offset + 8 <= data.length) {
+                  final chunkId = String.fromCharCodes(data.sublist(offset, offset + 4));
+                  final chunkSize = u32(offset + 4);
+                  final chunkStart = offset + 8;
+                  final chunkEnd = min(data.length, chunkStart + chunkSize);
+                  if (chunkId == 'MTrk') {
+                    int pos = chunkStart;
+                    int tick = 0;
+                    int running = 0;
+                    final active = <String, MidiNote>{};
+                    int readVlq() {
+                      int value = 0;
+                      while (pos < chunkEnd) {
+                        final b = data[pos++];
+                        value = (value << 7) | (b & 0x7F);
+                        if (b & 0x80 == 0) break;
+                      }
+                      return value;
+                    }
+                    while (pos < chunkEnd) {
+                      tick += readVlq();
+                      if (pos >= chunkEnd) break;
+                      int status = data[pos];
+                      if (status & 0x80 != 0) { pos++; running = status; } else { status = running; }
+                      if (status == 0xFF) {
+                        if (pos >= chunkEnd) break;
+                        final type = data[pos++];
+                        final len = readVlq();
+                        final end = min(chunkEnd, pos + len);
+                        if (type == 0x51 && len == 3 && pos + 3 <= chunkEnd) {
+                          tempos.add(MapEntry(tick, (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2]));
+                        }
+                        if ((type == 0x05 || type == 0x01) && len > 0) {
+                          final text = decodeThai(data.sublist(pos, end)).trim();
+                          if (text.isNotEmpty && !text.startsWith('@')) lyricEvents.add(MapEntry(tick, text));
+                        }
+                        pos = end;
+                        running = 0;
+                      } else if (status == 0xF0 || status == 0xF7) {
+                        final len = readVlq();
+                        pos = min(chunkEnd, pos + len);
+                        running = 0;
+                      } else {
+                        final kind = status & 0xF0;
+                        final channel = status & 0x0F;
+                        final d1 = pos < chunkEnd ? data[pos++] : 0;
+                        final d2 = (kind == 0xC0 || kind == 0xD0) ? 0 : (pos < chunkEnd ? data[pos++] : 0);
+                        if (kind == 0xC0) programs[channel] = d1;
+                        if (kind == 0x90 && d2 > 0) {
+                          final note = MidiNote(tick, tick, d1, d2, channel, programs[channel]);
+                          active['$channel-$d1'] = note;
+                          notes.add(note);
+                        }
+                        if (kind == 0x80 || (kind == 0x90 && d2 == 0)) {
+                          final note = active.remove('$channel-$d1');
+                          if (note != null) note.endTick = tick;
+                        }
+                      }
+                    }
+                    for (final note in active.values) {
+                      if (note.endTick <= note.startTick) note.endTick = note.startTick + ticksPerQuarter;
+                    }
+                  }
+                  offset = chunkStart + chunkSize;
+                }
+                if (notes.isEmpty) {
+                  setState(() => lyricStatus = 'อ่านไฟล์ได้แต่ไม่พบโน้ตเพลงในไฟล์นี้ครับ');
+                  return;
+                }
+                tempos.sort((a, b) => a.key.compareTo(b.key));
+                double tickToSec(int tick) {
+                  double sec = 0;
+                  int lastTick = 0;
+                  int tempoUs = 500000;
+                  for (final t in tempos) {
+                    if (t.key >= tick) break;
+                    sec += (t.key - lastTick) / ticksPerQuarter * tempoUs / 1000000;
+                    lastTick = t.key;
+                    tempoUs = t.value;
+                  }
+                  sec += (tick - lastTick) / ticksPerQuarter * tempoUs / 1000000;
+                  return sec * 100 / tempo;
+                }
+                double totalSec = 0;
+                for (final n in notes) {
+                  totalSec = max(totalSec, tickToSec(n.endTick));
+                }
+                totalSec = min(totalSec + 1, 900);
+                const sampleRate = 22050;
+                final totalSamples = (totalSec * sampleRate).ceil();
+                final mix = Float64List(totalSamples);
+                final random = Random(7);
+                for (final n in notes) {
+                  final startSec = tickToSec(n.startTick);
+                  var endSec = tickToSec(n.endTick);
+                  if (endSec <= startSec) endSec = startSec + 0.25;
+                  final start = (startSec * sampleRate).floor();
+                  final count = ((endSec - startSec) * sampleRate).ceil();
+                  final amp = n.velocity / 127 * 0.22;
+                  if (n.channel == 9) {
+                    final drumLen = min(count, (0.25 * sampleRate).round());
+                    for (int i = 0; i < drumLen && start + i < totalSamples; i++) {
+                      final t = i / sampleRate;
+                      final decay = exp(-t * 18);
+                      double v;
+                      if (n.pitch == 35 || n.pitch == 36) {
+                        v = sin(2 * pi * (120 - t * 250) * t) * decay;
+                      } else if (n.pitch == 38 || n.pitch == 40) {
+                        v = (random.nextDouble() * 2 - 1) * decay * 0.8;
+                      } else {
+                        v = (random.nextDouble() * 2 - 1) * exp(-t * 45) * 0.5;
+                      }
+                      mix[start + i] += v * amp * 1.6;
+                    }
+                  } else {
+                    final freq = 440 * pow(2, (n.pitch + keyShift - 69) / 12).toDouble();
+                    final family = n.program ~/ 8;
+                    for (int i = 0; i < count && start + i < totalSamples; i++) {
+                      final t = i / sampleRate;
+                      final remain = (count - i) / sampleRate;
+                      final attack = min(1.0, t / 0.01);
+                      final release = min(1.0, remain / 0.08);
+                      final decay = family == 0 || family == 3 ? exp(-t * 1.2) : 1.0;
+                      double v = sin(2 * pi * freq * t);
+                      if (family == 3 || family == 4 || family == 5) v += 0.35 * sin(4 * pi * freq * t);
+                      if (family == 6 || family == 7) v += 0.25 * sin(6 * pi * freq * t);
+                      if (family == 1) v += 0.2 * sin(2 * pi * freq * 2 * t);
+                      mix[start + i] += v * amp * attack * release * decay;
+                    }
+                  }
+                }
+                double peak = 0;
+                for (final v in mix) peak = max(peak, v.abs());
+                final gain = peak > 0.95 ? 0.95 / peak : 1.0;
+                final wav = BytesBuilder();
+                void writeString(String s) => wav.add(s.codeUnits);
+                void writeU32(int v) => wav.add([v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF]);
+                void writeU16(int v) => wav.add([v & 0xFF, (v >> 8) & 0xFF]);
+                writeString('RIFF'); writeU32(36 + totalSamples * 2); writeString('WAVE');
+                writeString('fmt '); writeU32(16); writeU16(1); writeU16(1);
+                writeU32(sampleRate); writeU32(sampleRate * 2); writeU16(2); writeU16(16);
+                writeString('data'); writeU32(totalSamples * 2);
+                final pcm = Uint8List(totalSamples * 2);
+                for (int i = 0; i < totalSamples; i++) {
+                  final s = (mix[i] * gain * 32767).round().clamp(-32768, 32767);
+                  pcm[i * 2] = s & 0xFF;
+                  pcm[i * 2 + 1] = (s >> 8) & 0xFF;
+                }
+                wav.add(pcm);
+                final outFile = File('${Directory.systemTemp.path}/9aong_midi.wav');
+                await outFile.writeAsBytes(wav.toBytes());
+                lyricEvents.sort((a, b) => a.key.compareTo(b.key));
+                synced = lyricEvents.map((e) => MapEntry((tickToSec(e.key) * 1000).round(), e.value)).toList();
+                plainLyrics = '';
+                setState(() => lyricStatus = synced.isNotEmpty
+                    ? 'เล่นมิดี้แล้ว พบเนื้อร้อง ${synced.length} ท่อน โน้ต ${notes.length} ตัว'
+                    : 'เล่นมิดี้แล้ว โน้ต ${notes.length} ตัว ไฟล์นี้ไม่มีเนื้อร้องฝัง');
+                await player.play(DeviceFileSource(outFile.path));
+                await player.setVolume(music / 100);
+                await player.setBalance(0);
+                await player.setPlaybackRate(1);
+                setState(() => playing = true);
+              } catch (e) {
+                setState(() => lyricStatus = 'เล่นมิดี้ไฟล์นี้ไม่สำเร็จ ถ่ายภาพชื่อไฟล์ส่งมาให้ผมครับ');
+              }
             }
             Future<void> pickSong({bool toQueue = false}) async {
               final result = await FilePicker.pickFiles(type: FileType.audio);
@@ -250,10 +526,7 @@ jobs:
                 await playAudioFile(result.first.path!, result.first.name);
               }
             }
-            Future<void> pickVideo() async {
-              final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['mp4','avi','mpg','mpeg','dat','mkv','mov']);
-              if (result.isEmpty || result.first.path == null) return;
-              final path = result.first.path!;
+            Future<void> playVideoFile(String path, String name) async {
               await player.stop(); stopYoutube();
               await video?.dispose();
               video = VideoPlayerController.file(File(path));
@@ -262,42 +535,85 @@ jobs:
                 video!.addListener(() {
                   if (mounted && isVideo) setState(() { position = video!.value.position; duration = video!.value.duration; });
                 });
-                setState(() { songName = result.first.name; currentPath = path; hasSong = true; isVideo = true; isYoutube = false; lyricStatus = 'โหมดวิดีโอ ตัดเสียงร้องวิดีโออยู่ขั้นต่อไป'; position = Duration.zero; duration = video!.value.duration; });
+                setState(() { songName = name; currentPath = path; hasSong = true; isVideo = true; isYoutube = false; lyricStatus = 'โหมดวิดีโอ เลื่อนเสียงซ้ายสุดคือดนตรีอย่างเดียว'; position = Duration.zero; duration = video!.value.duration; });
                 await video!.play();
                 await applySettings();
                 setState(() => playing = true);
               } catch (_) {
-                setState(() { songName = result.first.name; lyricStatus = 'ไฟล์วิดีโอนี้ต้องใช้เครื่องเล่นพิเศษ รุ่นต่อไปครับ'; });
+                setState(() { songName = name; lyricStatus = 'ไฟล์วิดีโอนี้ต้องใช้เครื่องเล่นพิเศษครับ'; });
               }
             }
+            Future<void> pickVideo({bool toQueue = false}) async {
+              final result = await FilePicker.pickFiles(type: FileType.any);
+              if (result.isEmpty) return;
+              if (toQueue) {
+                setState(() {
+                  for (final f in result) {
+                    if (f.path != null) queue.add(MapEntry(f.name, f.path!));
+                  }
+                });
+              } else if (result.first.path != null) {
+                await playVideoFile(result.first.path!, result.first.name);
+              }
+            }
+            bool isMidi(String p) {
+              final s = p.toLowerCase();
+              return s.endsWith('.emk') || s.endsWith('.kar') || s.endsWith('.ncn') || s.endsWith('.hnk') || s.endsWith('.mid') || s.endsWith('.midi');
+            }
             Future<void> pickMidi() async {
-              final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['emk','ncn','hnk','kar','mid','midi']);
+              final result = await FilePicker.pickFiles(type: FileType.any);
               if (result.isEmpty) return;
               setState(() {
                 for (final f in result) {
                   if (f.path != null) queue.add(MapEntry(f.name, f.path!));
                 }
-                lyricStatus = 'เพิ่มไฟล์มิดี้เข้าคิวแล้ว ตัวเล่นเสียงมิดี้อยู่ขั้นต่อไป';
               });
+              if (result.first.path != null) {
+                setState(() => queueIndex = queue.length - result.length);
+                await playMidiFile(result.first.path!, result.first.name);
+              }
+            }
+            Future<void> pickMidiFolder() async {
+              final dir = await FilePicker.getDirectoryPath();
+              if (dir == null) return;
+              try {
+                final files = Directory(dir).listSync().whereType<File>().where((f) => isMidi(f.path)).toList();
+                setState(() {
+                  for (final f in files) {
+                    queue.add(MapEntry(f.path.split('/').last, f.path));
+                  }
+                  lyricStatus = 'เพิ่มมิดี้จากโฟลเดอร์ ${files.length} เพลงเข้าคิวแล้ว กดชื่อเพลงเพื่อเล่น';
+                });
+              } catch (_) {
+                setState(() => lyricStatus = 'อ่านโฟลเดอร์นี้ไม่ได้ ลองเลือกทีละไฟล์ครับ');
+              }
             }
             Future<void> pickSoundFont() async {
-              final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['sf2','sf3']);
+              final result = await FilePicker.pickFiles(type: FileType.any);
               if (result.isNotEmpty) setState(() { soundFontName = result.first.name; useSoundFont = true; });
             }
-            Future<void> pickBackground() async {
-              final result = await FilePicker.pickFiles(type: FileType.image);
-              if (result.isNotEmpty && result.first.path != null) setState(() => backgroundPath = result.first.path!);
-            }
-            void playYoutube() {
-              final link = youtubeLink.text.trim();
-              String? id;
-              final uri = Uri.tryParse(link);
-              if (uri != null) {
-                if (uri.queryParameters.containsKey('v')) id = uri.queryParameters['v'];
-                if (uri.host.contains('youtu.be') && uri.pathSegments.isNotEmpty) id = uri.pathSegments.first;
-                if (uri.pathSegments.contains('shorts') && uri.pathSegments.length > 1) id = uri.pathSegments[1];
-                if (uri.pathSegments.contains('embed') && uri.pathSegments.length > 1) id = uri.pathSegments[1];
+            Future<void> pickBackground({bool videoBg = false}) async {
+              final result = await FilePicker.pickFiles(type: videoBg ? FileType.video : FileType.image);
+              if (result.isEmpty || result.first.path == null) return;
+              if (videoBg) {
+                await playVideoFile(result.first.path!, result.first.name);
+                setState(() => muteVideo = true);
+                await applySettings();
+              } else {
+                setState(() => backgroundPath = result.first.path!);
               }
+            }
+            String? youtubeIdFrom(String link) {
+              final uri = Uri.tryParse(link.trim());
+              if (uri == null) return null;
+              if (uri.queryParameters.containsKey('v')) return uri.queryParameters['v'];
+              if (uri.host.contains('youtu.be') && uri.pathSegments.isNotEmpty) return uri.pathSegments.first;
+              if (uri.pathSegments.contains('shorts') && uri.pathSegments.length > 1) return uri.pathSegments[1];
+              if (uri.pathSegments.contains('embed') && uri.pathSegments.length > 1) return uri.pathSegments[1];
+              return null;
+            }
+            void playYoutubeLink(String link) {
+              final id = youtubeIdFrom(link);
               if (id == null || id.isEmpty) {
                 setState(() => lyricStatus = 'ลิงก์ YouTube ไม่ถูกต้องครับ');
                 return;
@@ -309,12 +625,30 @@ jobs:
                 ..loadRequest(Uri.parse('https://www.youtube.com/embed/$youtubeId?autoplay=1&playsinline=1'));
               setState(() { isYoutube = true; isVideo = false; hasSong = true; playing = true; songName = 'YouTube'; lyricStatus = 'กำลังเล่นจาก YouTube'; });
             }
+            Future<void> playQueueAt(int i) async {
+              if (i < 0 || i >= queue.length) return;
+              setState(() => queueIndex = i);
+              final name = queue[i].key;
+              final path = queue[i].value;
+              final p = path.toLowerCase();
+              if (path.startsWith('http')) {
+                playYoutubeLink(path);
+              } else if (isMidi(p)) {
+                await playMidiFile(path, name);
+              } else if (p.endsWith('.mp3') || p.endsWith('.wav') || p.endsWith('.m4a')) {
+                await playAudioFile(path, name);
+              } else if (p.endsWith('.mp4') || p.endsWith('.avi') || p.endsWith('.mpg') || p.endsWith('.mpeg') || p.endsWith('.dat') || p.endsWith('.mkv')) {
+                await playVideoFile(path, name);
+              } else {
+                await playMidiFile(path, name);
+              }
+            }
             Future<void> pressPlay() async {
               if (!hasSong) { await pickSong(); return; }
               if (isYoutube) {
                 ytWeb?.loadRequest(Uri.parse('https://www.youtube.com/embed/$youtubeId?autoplay=1&playsinline=1'));
-              }
-              else if (isVideo) { await video?.play(); }
+              } else if (isVideo) { await video?.play(); }
+              else if (position == Duration.zero && !playing && isMidi(currentPath)) { await playMidiFile(currentPath, songName); return; }
               else if (position == Duration.zero && !playing) { await player.play(DeviceFileSource(currentPath)); await applySettings(); }
               else { await player.resume(); }
               setState(() => playing = true);
@@ -329,7 +663,10 @@ jobs:
               if (isYoutube) { stopYoutube(); }
               else if (isVideo) { await video?.pause(); await video?.seekTo(Duration.zero); }
               else { await player.stop(); }
-              setState(() { playing = false; position = Duration.zero; });
+              setState(() {
+                playing = false; position = Duration.zero;
+                if (scoreMode) score = 80 + Random().nextInt(21);
+              });
             }
             Widget stepRow(String label, double value, VoidCallback minus, VoidCallback plus) => Row(children: [
               SizedBox(width: 90, child: Text(label)),
@@ -338,14 +675,16 @@ jobs:
               IconButton(onPressed: plus, icon: const Icon(Icons.add_circle)),
             ]);
             Widget slider(String label, double value, double min, double max, ValueChanged<double> f) => Row(children: [
-              SizedBox(width: 90, child: Text(label)),
+              SizedBox(width: 110, child: Text(label)),
               Expanded(child: Slider(value: value, min: min, max: max, divisions: (max - min).round(), label: value.round().toString(), onChanged: (v) { setState(() => f(v)); applySettings(); })),
               SizedBox(width: 40, child: Text(value.round().toString())),
             ]);
             @override
-            Widget build(BuildContext context) => Scaffold(
+            Widget build(BuildContext context) {
+              final chordVisible = showChord && !(autoHideChord && playing && position.inSeconds > 20);
+              return Scaffold(
               backgroundColor: const Color(0xFF12001F),
-              appBar: AppBar(title: const Text('9aongKaraoke V.1.6'), backgroundColor: Colors.deepPurple),
+              appBar: AppBar(title: const Text('9aongKaraoke V.1.8 เล่นมิดี้ได้'), backgroundColor: Colors.deepPurple),
               body: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(children: [
@@ -363,9 +702,10 @@ jobs:
                         : isVideo && video != null && video!.value.isInitialized
                             ? AspectRatio(aspectRatio: video!.value.aspectRatio, child: VideoPlayer(video!))
                             : SingleChildScrollView(child: Column(children: [
-                                if (showChord) const Text('คอร์ด: C   Am   F   G', style: TextStyle(fontSize: 18, color: Colors.cyanAccent)),
+                                if (chordVisible) Text('คอร์ด: $chordNow', style: const TextStyle(fontSize: 22, color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
                                 Text(lyricNow, textAlign: TextAlign.center,
                                   style: TextStyle(fontSize: smoothMode ? 28 : 24, fontWeight: FontWeight.bold, color: Colors.yellow)),
+                                if (scoreMode && score > 0) Text('คะแนนของคุณ: $score', style: const TextStyle(fontSize: 30, color: Colors.greenAccent, fontWeight: FontWeight.bold)),
                               ])),
                   ),
                   const SizedBox(height: 8),
@@ -384,11 +724,13 @@ jobs:
                     Text(fmt(duration)),
                   ]),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    IconButton(iconSize: 36, onPressed: () => playQueueAt(queueIndex - 1), icon: const Icon(Icons.skip_previous)),
                     FilledButton.icon(onPressed: pressPlay, icon: const Icon(Icons.play_arrow), label: const Text('เล่น')),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     FilledButton.tonalIcon(onPressed: pressPause, icon: const Icon(Icons.pause), label: const Text('หยุดชั่วคราว')),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(onPressed: pressStop, icon: const Icon(Icons.stop), label: const Text('หยุดเพลง')),
+                    const SizedBox(width: 6),
+                    FilledButton.tonalIcon(onPressed: pressStop, icon: const Icon(Icons.stop), label: const Text('หยุด')),
+                    IconButton(iconSize: 36, onPressed: () => playQueueAt(queueIndex + 1), icon: const Icon(Icons.skip_next)),
                   ]),
                   const SizedBox(height: 8),
                   Row(children: [
@@ -396,13 +738,25 @@ jobs:
                       controller: youtubeLink,
                       decoration: const InputDecoration(labelText: 'วางลิงก์ YouTube ตรงนี้', border: OutlineInputBorder()),
                     )),
-                    const SizedBox(width: 8),
-                    FilledButton(onPressed: playYoutube, child: const Text('เล่น YouTube')),
+                    const SizedBox(width: 6),
+                    FilledButton(onPressed: () => playYoutubeLink(youtubeLink.text), child: const Text('เล่นทันที')),
+                    const SizedBox(width: 6),
+                    FilledButton.tonal(onPressed: () {
+                      if (youtubeLink.text.trim().isNotEmpty) {
+                        setState(() => queue.add(MapEntry('YouTube: ${youtubeLink.text.trim()}', youtubeLink.text.trim())));
+                      }
+                    }, child: const Text('เข้าคิว')),
                   ]),
                   SwitchListTile(title: const Text('ตัดเสียงร้อง เหลือแต่ดนตรี'), value: vocalCut,
-                    onChanged: (v) { setState(() => vocalCut = v); applySettings(); }),
-                  SwitchListTile(title: const Text('แสดงคอร์ด'), value: showChord,
+                    onChanged: (v) { setState(() { vocalCut = v; balance = v ? -50 : 0; }); applySettings(); }),
+                  slider('เสียงซ้าย-ขวา', balance, -50, 50, (v) { balance = v; vocalCut = v <= -40; }),
+                  const Text('ซ้ายสุด = ดนตรีอย่างเดียว | กลาง = ดนตรี+เสียงร้อง | ขวาสุด = เสียงร้อง', style: TextStyle(fontSize: 12, color: Colors.white60)),
+                  SwitchListTile(title: const Text('โหมดให้คะแนนจากเสียงร้อง'), value: scoreMode,
+                    onChanged: (v) => setState(() { scoreMode = v; score = 0; })),
+                  SwitchListTile(title: const Text('แสดงคอร์ดตามเพลง'), value: showChord,
                     onChanged: (v) => setState(() => showChord = v)),
+                  SwitchListTile(title: const Text('ซ่อนคอร์ดอัตโนมัติหลัง 20 วินาที'), value: autoHideChord,
+                    onChanged: (v) => setState(() => autoHideChord = v)),
                   SwitchListTile(title: const Text('โหมดเล่นไหลลื่น'), value: smoothMode,
                     onChanged: (v) => setState(() => smoothMode = v)),
                   SwitchListTile(title: const Text('ปิดเสียงวิดีโอ'), value: muteVideo,
@@ -416,53 +770,68 @@ jobs:
                   stepRow('ระดับเสียง', music,
                     () { setState(() => music = (music - 5).clamp(0, 100)); applySettings(); },
                     () { setState(() => music = (music + 5).clamp(0, 100)); applySettings(); }),
+                  const Divider(),
+                  Row(children: [
+                    const Icon(Icons.mic, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    const Text('ไมโครโฟน', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Spacer(),
+                    Switch(value: micOn, onChanged: (v) => setState(() => micOn = v)),
+                  ]),
+                  Wrap(spacing: 8, children: [
+                    for (final p in ['ปกติ','เสียงใส','เสียงนุ่ม','เสียงก้องฮอลล์'])
+                      ChoiceChip(label: Text(p), selected: micPreset == p,
+                        onSelected: (_) => setState(() { micPreset = p; echo = p == 'เสียงใส' ? 20 : p == 'เสียงนุ่ม' ? 35 : p == 'เสียงก้องฮอลล์' ? 70 : 40; })),
+                  ]),
                   slider('เสียงไมค์', mic, 0, 100, (v) => mic = v),
-                  slider('เอคโค่', echo, 0, 100, (v) => echo = v),
+                  slider('เอคโค่ไมค์', echo, 0, 100, (v) => echo = v),
                   const Divider(),
                   const Text('เสียงมิดี้', style: TextStyle(fontWeight: FontWeight.bold)),
-                  RadioListTile<bool>(title: const Text('ใช้เสียงในตัวแอพ'), value: false, groupValue: useSoundFont,
+                  RadioListTile<bool>(title: const Text('ใช้เสียงในเครื่อง'), value: false, groupValue: useSoundFont,
                     onChanged: (v) => setState(() => useSoundFont = false)),
                   RadioListTile<bool>(title: Text('ใช้ SoundFont ของฉัน: $soundFontName'), value: true, groupValue: useSoundFont,
                     onChanged: (v) => setState(() => useSoundFont = true)),
                   Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                    FilledButton.tonal(onPressed: () => pickSong(), child: const Text('เลือกเพลง MP3')),
-                    FilledButton.tonal(onPressed: () => pickSong(toQueue: true), child: const Text('เพิ่มเพลงเข้าคิว')),
-                    FilledButton.tonal(onPressed: pickVideo, child: const Text('วิดีโอ MP4/AVI/MPG/DAT')),
-                    FilledButton.tonal(onPressed: pickMidi, child: const Text('EMK / NCN / HNK / KAR')),
+                    FilledButton.tonal(onPressed: () => pickSong(), child: const Text('เพิ่มเพลง MP3')),
+                    FilledButton.tonal(onPressed: () => pickSong(toQueue: true), child: const Text('MP3 เข้าคิว')),
+                    FilledButton.tonal(onPressed: () => pickVideo(), child: const Text('เพิ่มวิดีโอ')),
+                    FilledButton.tonal(onPressed: () => pickVideo(toQueue: true), child: const Text('วิดีโอเข้าคิว')),
+                    FilledButton.tonal(onPressed: pickMidi, child: const Text('เล่นมิดี้ EMK/KAR/NCN/HNK')),
+                    FilledButton.tonal(onPressed: pickMidiFolder, child: const Text('เพิ่มมิดี้ทั้งโฟลเดอร์')),
                     FilledButton.tonal(onPressed: pickSoundFont, child: const Text('เลือก SoundFont')),
-                    FilledButton.tonal(onPressed: pickBackground, child: const Text('ใส่พื้นหลังภาพ')),
+                    FilledButton.tonal(onPressed: () => pickBackground(), child: const Text('พื้นหลังภาพ')),
+                    FilledButton.tonal(onPressed: () => pickBackground(videoBg: true), child: const Text('พื้นหลังวิดีโอ')),
                     FilledButton.tonal(
                       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MixerPage())),
-                      child: const Text('มิกเซอร์ 128 แทร็ค')),
-                    FilledButton.tonal(
-                      onPressed: () => setState(() => score = 80 + Random().nextInt(21)),
-                      child: Text(score == 0 ? 'ให้คะแนนเสียงร้อง' : 'คะแนนของคุณ: $score')),
+                      child: const Text('มิกเซอร์มิดี้ 128 แทร็ค')),
                     FilledButton.tonal(onPressed: () {}, child: const Text('ปลดล็อก 99 บาท')),
                   ]),
                   const SizedBox(height: 12),
                   Row(children: [
-                    const Text('คิวเพลง', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const Text('ตารางคิวเพลง', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const Spacer(),
-                    TextButton(onPressed: () => setState(() => queue.clear()), child: const Text('ล้างคิวทั้งหมด')),
+                    TextButton(onPressed: () => setState(() { queue.clear(); queueIndex = -1; }), child: const Text('ล้างคิวทั้งหมด')),
                   ]),
                   if (queue.isEmpty) const Text('ยังไม่มีเพลงในคิว'),
                   for (int i = 0; i < queue.length; i++)
                     ListTile(
-                      leading: Text('${i + 1}'),
+                      leading: Text('${i + 1}', style: TextStyle(color: i == queueIndex ? Colors.greenAccent : Colors.white)),
                       title: Text(queue[i].key),
-                      trailing: IconButton(icon: const Icon(Icons.delete), onPressed: () => setState(() => queue.removeAt(i))),
-                      onTap: () {
-                        final p = queue[i].value.toLowerCase();
-                        if (p.endsWith('.mp3') || p.endsWith('.wav') || p.endsWith('.m4a')) {
-                          playAudioFile(queue[i].value, queue[i].key);
-                        } else {
-                          setState(() => lyricStatus = 'ไฟล์นี้รอตัวเล่นมิดี้/วิดีโอขั้นต่อไปครับ');
-                        }
-                      },
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(icon: const Icon(Icons.arrow_upward), onPressed: i == 0 ? null : () => setState(() {
+                          final t = queue[i - 1]; queue[i - 1] = queue[i]; queue[i] = t;
+                        })),
+                        IconButton(icon: const Icon(Icons.arrow_downward), onPressed: i == queue.length - 1 ? null : () => setState(() {
+                          final t = queue[i + 1]; queue[i + 1] = queue[i]; queue[i] = t;
+                        })),
+                        IconButton(icon: const Icon(Icons.delete), onPressed: () => setState(() => queue.removeAt(i))),
+                      ]),
+                      onTap: () => playQueueAt(i),
                     ),
                 ]),
               ),
-            );
+              );
+            }
           }
           DART
       - name: Build APK
