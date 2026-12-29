@@ -17,6 +17,7 @@ jobs:
           sed -i 's/android:label="karaoke_app"/android:label="9aongKaraoke"/' android/app/src/main/AndroidManifest.xml
       - name: Set app icon
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           IMG=$(ls inbound*.jpg inbound*.jpeg inbound*.png 2>/dev/null | head -n 1)
           echo "Icon file: $IMG"
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
